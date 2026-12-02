@@ -29,14 +29,18 @@ FireStarterBridgeEditor::FireStarterBridgeEditor (FireStarterBridgeProcessor& p)
     stateLabel.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
     addAndMakeVisible (stateLabel);
 
-    footLabel.setText ("Broadcasting this DAW's tempo + playhead to the FireStarter app on this PC.\n"
+    keyLabel.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
+    keyLabel.setColour (juce::Label::textColourId, kDim);
+    addAndMakeVisible (keyLabel);
+
+    footLabel.setText ("Broadcasting this DAW's tempo, playhead and KEY to the FireStarter app on this PC.\n"
                        "In FireStarter, DAW Link follows automatically — set the Session rolling and it locks to these bars.",
                        juce::dontSendNotification);
     footLabel.setFont (juce::Font (juce::FontOptions (11.5f)));
     footLabel.setColour (juce::Label::textColourId, kDim);
     addAndMakeVisible (footLabel);
 
-    setSize (430, 250);
+    setSize (430, 272);
     startTimerHz (10);
     timerCallback();
 }
@@ -50,7 +54,7 @@ void FireStarterBridgeEditor::paint (juce::Graphics& g)
 {
     g.fillAll (kBg);
     g.setColour (kPanel);
-    g.fillRoundedRectangle (10.0f, 46.0f, (float) getWidth() - 20.0f, 118.0f, 6.0f);
+    g.fillRoundedRectangle (10.0f, 46.0f, (float) getWidth() - 20.0f, 140.0f, 6.0f);
     g.setColour (kOrange);
     g.fillRect (0, 0, getWidth(), 3);
 }
@@ -63,6 +67,7 @@ void FireStarterBridgeEditor::resized()
     bpmLabel.setBounds (area.removeFromTop (52));
     posLabel.setBounds (area.removeFromTop (24));
     stateLabel.setBounds (area.removeFromTop (20));
+    keyLabel.setBounds (area.removeFromTop (20));
     area.removeFromTop (14);
     footLabel.setBounds (area.removeFromTop (44));
 }
@@ -99,5 +104,21 @@ void FireStarterBridgeEditor::timerCallback()
     {
         stateLabel.setText ("STOPPED — LINK LIVE", juce::dontSendNotification);
         stateLabel.setColour (juce::Label::textColourId, kOrange);
+    }
+
+    const int kr = processor.keyRoot.load();
+    if (kr >= 0)
+    {
+        static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        keyLabel.setText ("Key: " + juce::String (names[kr % 12])
+                            + (processor.keyMode.load() == 2 ? " minor" : " major")
+                            + (processor.keySrc.load() == 1 ? "  (from MIDI)" : "  (from audio)"),
+                          juce::dontSendNotification);
+        keyLabel.setColour (juce::Label::textColourId, kGreen);
+    }
+    else
+    {
+        keyLabel.setText ("Key: — (play something)", juce::dontSendNotification);
+        keyLabel.setColour (juce::Label::textColourId, kDim);
     }
 }

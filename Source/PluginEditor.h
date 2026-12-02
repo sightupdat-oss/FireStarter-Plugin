@@ -29,6 +29,7 @@ private:
     juce::Label bpmLabel;
     juce::Label posLabel;
     juce::Label stateLabel;
+    juce::Label keyLabel;
     juce::Label footLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FireStarterBridgeEditor)

@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>
+#include <array>
+#include <cmath>
 
 //==============================================================================
 /** FireStarter Bridge — processor.
@@ -55,7 +57,20 @@ public:
     std::atomic<int>    hostDen     { 4 };
     std::atomic<bool>   standalone  { false };
 
+    // Key read (written by analyseKey on the sender thread).
+    // keyMode: 1 = major, 2 = minor. keySrc: 1 = MIDI notes
+    // (exact pitch classes — preferred), 2 = audio chroma.
+    std::atomic<int>    keyRoot { -1 };
+    std::atomic<int>    keyMode { 0 };
+    std::atomic<float>  keyConf { 0.0f };
+    std::atomic<int>    keySrc  { 0 };
+
     static constexpr int bridgePort = 48131;
+
+    // Called from the sender thread (~every 600 ms): decays the
+    // MIDI note histogram, then estimates the key — MIDI first,
+    // audio chroma when no notes are flowing.
+    void analyseKey();
 
 private:
     class SenderThread : public juce::Thread
@@ -68,10 +83,24 @@ private:
         juce::DatagramSocket socket { false };
         juce::String lastSent;
         juce::int64 lastSentMs = 0;
+        juce::int64 lastAnalysisMs = 0;
     };
 
     std::unique_ptr<SenderThread> sender;
     double standaloneStartMs = 0.0;
+
+    // Audio capture for chroma: mono ring, ~5.4 s at 48 kHz.
+    // Torn reads are harmless — chroma is statistical.
+    static constexpr int ringSize = 1 << 18;
+    std::array<float, ringSize> ring {};
+    std::atomic<int> ringWrite { 0 };
+    std::atomic<double> hostSampleRate { 48000.0 };
+
+    // MIDI note histogram in milli-weights (1000 per note-on),
+    // decayed with an 8 s half-life inside analyseKey.
+    std::array<std::atomic<int>, 12> midiHist {};
+    std::atomic<juce::int64> lastMidiMs { 0 };
+    std::atomic<juce::int64> lastHistDecayMs { 0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FireStarterBridgeProcessor)
 };
