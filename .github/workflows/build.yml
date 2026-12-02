@@ -1,0 +1,75 @@
+# ============================================================================
+# FireStarter Bridge — Windows build (VST3 + Standalone)
+#
+# ONE-TIME SETUP: this file must live in the repo at
+#     .github/workflows/build.yml
+# The Muse GitHub App cannot push workflow files, so paste this file's
+# contents there once via the GitHub web UI (Add file -> Create new file ->
+# name it .github/workflows/build.yml). After that, every push builds.
+#
+# Repo layout assumed: THIS JUCE project is the repo ROOT.
+# ============================================================================
+
+name: Build (Windows)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: {}
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Configure (CMake + JUCE 8 via FetchContent)
+        shell: pwsh
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release 2>&1 | Tee-Object -FilePath configure-log.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel 2>&1 | Tee-Object -FilePath build-log.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # On any failure, hand back the logs as a downloadable artifact so
+      # the error can be read without digging through the Actions UI.
+      - name: Upload build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-diagnostics
+          path: |
+            configure-log.txt
+            build-log.txt
+            build/CMakeFiles/CMakeError.log
+            build/CMakeFiles/CMakeOutput.log
+          if-no-files-found: ignore
+
+      - name: Stage artifacts
+        shell: pwsh
+        run: |
+          $stage = "dist"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+
+          $vst3 = Get-ChildItem -Recurse -Directory "build" -Filter "FireStarter Bridge.vst3" | Select-Object -First 1
+          if (-not $vst3) { Write-Error "VST3 bundle not found in build output"; exit 1 }
+          Copy-Item -Recurse $vst3.FullName "$stage/"
+
+          $exe = Get-ChildItem -Recurse -File "build" -Filter "FireStarter Bridge.exe" | Select-Object -First 1
+          if (-not $exe) { Write-Error "Standalone exe not found in build output"; exit 1 }
+          Copy-Item $exe.FullName "$stage/"
+
+          Get-ChildItem -Recurse $stage | Select-Object -First 20 FullName
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FireStarterBridge-Windows
+          path: dist
+          if-no-files-found: error
